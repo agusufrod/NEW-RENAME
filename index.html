@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0f0f0f">
+  <title>ZIP Renamer v2</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Sora:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0f0f0f; --surface: #1a1a1a; --surface2: #222;
+      --border: #2e2e2e; --border2: #3a3a3a;
+      --text: #f0f0f0; --text2: #888; --text3: #555;
+      --accent: #c8f060; --accent-dim: #a8d040;
+      --danger: #ff5f5f; --success: #5fdd8a;
+      --font: 'Sora', sans-serif; --mono: 'DM Mono', monospace;
+      --radius: 10px; --radius-lg: 16px;
+    }
+    html, body { height: 100%; }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    header { padding: 1.25rem 1.5rem; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); }
+    .logo { display: flex; align-items: center; gap: 10px; }
+    .logo-icon { width: 32px; height: 32px; background: var(--accent); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+    .logo-text { font-size: 15px; font-weight: 600; }
+    .logo-text span { color: var(--accent); }
+    .install-btn { background: transparent; border: 1px solid var(--border2); color: var(--text2); padding: 6px 14px; border-radius: 100px; font-size: 12px; font-family: var(--font); cursor: pointer; display: none; align-items: center; gap: 6px; }
+    .install-btn.visible { display: flex; }
+
+    main { flex: 1; padding: 2rem 1.5rem; max-width: 720px; width: 100%; margin: 0 auto; }
+
+    /* Upload */
+    .upload-zone { border: 1.5px dashed var(--border2); border-radius: var(--radius-lg); padding: 3rem 2rem; text-align: center; cursor: pointer; transition: all 0.2s; position: relative; }
+    .upload-zone:hover, .upload-zone.drag-over { border-color: var(--accent); background: rgba(200,240,96,0.04); }
+    .upload-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+    .upload-icon { font-size: 48px; margin-bottom: 1rem; display: block; }
+    .upload-title { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+    .upload-hint { font-size: 13px; color: var(--text2); margin-top: 6px; }
+    .upload-hint b { color: var(--accent); }
+
+    .section-label { font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text3); margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+    .badge { background: var(--surface2); color: var(--text2); font-size: 11px; padding: 2px 8px; border-radius: 100px; }
+
+    /* ZIP card */
+    .zip-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); margin-bottom: 10px; overflow: hidden; }
+    .zip-header { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 12px; padding: 12px 14px; }
+    .zip-badge { background: rgba(200,240,96,0.12); border: 1px solid rgba(200,240,96,0.25); color: var(--accent); font-family: var(--mono); font-size: 11px; padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
+    .zip-info { min-width: 0; }
+    .zip-orig { font-size: 11px; color: var(--text3); font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: line-through; }
+    .zip-new { font-size: 13px; font-weight: 500; font-family: var(--mono); color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 3px; }
+    .zip-meta { font-size: 11px; color: var(--text2); margin-top: 2px; }
+
+    .btn-dl-single { background: var(--accent); color: #0f0f0f; border: none; border-radius: 8px; padding: 7px 14px; font-family: var(--font); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; display: flex; align-items: center; gap: 5px; transition: all 0.15s; flex-shrink: 0; }
+    .btn-dl-single:hover { background: var(--accent-dim); }
+    .btn-dl-single:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-dl-single.done { background: transparent; color: var(--success); border: 1px solid var(--success); }
+
+    .btn-remove { background: none; border: none; color: var(--text3); font-size: 20px; cursor: pointer; padding: 0 4px; line-height: 1; flex-shrink: 0; }
+    .btn-remove:hover { color: var(--danger); }
+
+    .preview-toggle { font-size: 11px; color: var(--text3); cursor: pointer; padding: 4px 14px 10px; display: block; }
+    .preview-toggle:hover { color: var(--text2); }
+    .file-list { border-top: 1px solid var(--border); max-height: 180px; overflow-y: auto; display: none; }
+    .file-list.open { display: block; }
+    .file-item { display: grid; grid-template-columns: 8px 1fr; align-items: center; gap: 10px; padding: 6px 14px; border-bottom: 1px solid var(--border); }
+    .file-item:last-child { border-bottom: none; }
+    .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+    .fn { font-family: var(--mono); font-size: 11px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Actions */
+    .actions-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 1.5rem; }
+    .btn-primary { background: var(--accent); color: #0f0f0f; border: none; border-radius: var(--radius); padding: 12px 24px; font-family: var(--font); font-size: 14px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: all 0.15s; }
+    .btn-primary:hover { background: var(--accent-dim); }
+    .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-secondary { background: none; border: 1px solid var(--border2); border-radius: var(--radius); padding: 12px 18px; font-family: var(--font); font-size: 13px; color: var(--text2); cursor: pointer; }
+    .btn-secondary:hover { border-color: var(--text2); color: var(--text); }
+    .btn-add-wrap { margin-top: 10px; position: relative; display: inline-block; }
+    .btn-add { background: none; border: 1px dashed var(--border2); border-radius: var(--radius); padding: 10px 18px; font-family: var(--font); font-size: 13px; color: var(--text2); cursor: pointer; display: block; }
+    .btn-add:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-add-wrap input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+
+    .status { font-size: 12px; font-family: var(--mono); color: var(--text2); padding: 8px 0 0; }
+    .status.success { color: var(--success); }
+    .status.error { color: var(--danger); }
+
+    .progress-wrap { margin-top: 10px; display: none; }
+    .progress-label { font-size: 11px; color: var(--text2); margin-bottom: 4px; font-family: var(--mono); }
+    .progress-bar { height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.2s; width: 0%; }
+
+    @media (max-width: 480px) { main { padding: 1.25rem 1rem; } }
+  </style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <div class="logo-icon">📦</div>
+    <div class="logo-text">ZIP<span>Renamer</span></div>
+  </div>
+  <button class="install-btn" id="install-btn">⬇ Install App</button>
+</header>
+
+<main>
+  <!-- Step Upload -->
+  <div id="step-upload">
+    <div class="upload-zone" id="drop-zone">
+      <input type="file" accept=".zip" id="file-input" multiple>
+      <span class="upload-icon">📦</span>
+      <div class="upload-title">Seret file ZIP ke sini</div>
+      <div class="upload-hint">Bisa pilih <b>banyak file sekaligus</b></div>
+      <div class="upload-hint">6 angka di nama file akan diganti otomatis dengan angka acak baru</div>
+    </div>
+  </div>
+
+  <!-- Step Rename -->
+  <div id="step-rename" style="display:none;">
+    <div class="section-label">
+      Daftar File ZIP
+      <span class="badge" id="zip-count">0 file</span>
+    </div>
+
+    <div id="zip-list"></div>
+
+    <div class="btn-add-wrap">
+      <button class="btn-add">+ Tambah file ZIP lagi</button>
+      <input type="file" accept=".zip" multiple id="file-input-add">
+    </div>
+
+    <div class="actions-bar">
+      <button class="btn-primary" id="btn-dl-all" onclick="downloadAll()">⬇ Download Semua Sekaligus</button>
+      <button class="btn-secondary" onclick="resetApp()">Mulai Ulang</button>
+    </div>
+    <div class="progress-wrap" id="progress-wrap">
+      <div class="progress-label" id="progress-label"></div>
+      <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+</main>
+
+<script>
+  // PWA Install
+  let deferredPrompt;
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault(); deferredPrompt = e;
+    document.getElementById('install-btn').classList.add('visible');
+  });
+  document.getElementById('install-btn').addEventListener('click', async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt(); await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    document.getElementById('install-btn').classList.remove('visible');
+  });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+
+  // State
+  let zipFiles = [];
+
+  // Event listeners upload
+  document.getElementById('file-input').addEventListener('change', e => {
+    if (e.target.files.length) addFiles(e.target.files);
+  });
+  document.getElementById('file-input-add').addEventListener('change', e => {
+    if (e.target.files.length) addFiles(e.target.files);
+  });
+
+  const dropZone = document.getElementById('drop-zone');
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault(); dropZone.classList.remove('drag-over');
+    const files = [...e.dataTransfer.files].filter(f => f.name.toLowerCase().endsWith('.zip'));
+    if (files.length) addFiles(files);
+    else setStatus('Hanya file .zip yang diterima.', 'error');
+  });
+
+  // Buat 6 angka acak
+  function rand6() {
+    return String(Math.floor(Math.random() * 1000000)).padStart(6, '0');
+  }
+
+  // Parse nama ZIP: pisahkan prefix tanggal dan 6 angka waktu
+  // Input: "26Jun06_171725.zip" atau "26Jun06 171725.zip"
+  // Output: { prefix: "26Jun06", oldTime: "171725" }
+  function parseZipName(filename) {
+    const base = filename.replace(/\.zip$/i, '');
+    // Cari pola: kata + (spasi atau _) + 6 angka di akhir
+    const match = base.match(/^(.+?)[\s_](\d{6})$/);
+    if (match) {
+      return { prefix: match[1], oldTime: match[2] };
+    }
+    // Fallback
+    return { prefix: base.slice(0, -6), oldTime: base.slice(-6) };
+  }
+
+  async function addFiles(fileList) {
+    setStatus('Memuat file...', '');
+    const files = Array.from(fileList);
+    for (const file of files) {
+      if (!file.name.toLowerCase().endsWith('.zip')) continue;
+      try {
+        const buf = await file.arrayBuffer();
+        const zipData = await JSZip.loadAsync(buf);
+        const entries = Object.keys(zipData.files).filter(k => !zipData.files[k].dir);
+
+        const { prefix, oldTime } = parseZipName(file.name);
+        const newTime = rand6();
+
+        // Nama asli dalam file (pakai spasi)
+        const origBase = prefix.replace(/_/g, ' ') + ' ' + oldTime;
+        // Nama baru (pakai spasi)
+        const newBase  = prefix.replace(/_/g, ' ') + ' ' + newTime;
+
+        zipFiles.push({ file, origBase, newBase, oldTime, newTime, zipData, entries, done: false });
+      } catch(e) {
+        setStatus('Gagal memuat ' + file.name + ': ' + e.message, 'error');
+      }
+    }
+
+    document.getElementById('step-upload').style.display = 'none';
+    document.getElementById('step-rename').style.display = 'block';
+    renderList();
+    setStatus('', '');
+  }
+
+  function getNewFilename(filename, z) {
+    if (filename.includes(z.origBase)) {
+      return filename.replace(z.origBase, z.newBase);
+    }
+    // Fallback: ganti 6 angka lama dengan baru
+    return filename.replace(z.oldTime, z.newTime);
+  }
+
+  function renderList() {
+    document.getElementById('zip-count').textContent = zipFiles.length + ' file';
+    const list = document.getElementById('zip-list');
+    list.innerHTML = zipFiles.map((z, i) => `
+      <div class="zip-card" id="card-${i}">
+        <div class="zip-header">
+          <span class="zip-badge">.ZIP</span>
+          <div class="zip-info">
+            <div class="zip-orig">${z.file.name}</div>
+            <div class="zip-new">${z.newBase}.zip</div>
+            <div class="zip-meta">${formatSize(z.file.size)} · ${z.entries.length} file di dalam</div>
+          </div>
+          <button class="btn-dl-single ${z.done ? 'done' : ''}" id="dlbtn-${i}" onclick="downloadOne(${i})">
+            ${z.done ? '✓ Selesai' : '⬇ Download'}
+          </button>
+          <button class="btn-remove" onclick="removeZip(${i})" title="Hapus">×</button>
+        </div>
+        <span class="preview-toggle" onclick="togglePreview(${i})" id="prev-lbl-${i}">▶ Lihat isi file</span>
+        <div class="file-list" id="prev-${i}">
+          ${z.entries.map(path => {
+            const fn = path.split('/').pop();
+            const newFn = getNewFilename(fn, z);
+            return `<div class="file-item"><div class="dot"></div><div class="fn">${newFn}</div></div>`;
+          }).join('')}
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function togglePreview(i) {
+    const el = document.getElementById('prev-' + i);
+    const lbl = document.getElementById('prev-lbl-' + i);
+    const isOpen = el.classList.toggle('open');
+    lbl.textContent = isOpen ? '▼ Sembunyikan isi file' : '▶ Lihat isi file';
+  }
+
+  function removeZip(i) {
+    zipFiles.splice(i, 1);
+    if (zipFiles.length === 0) resetApp();
+    else renderList();
+  }
+
+  async function buildZip(z) {
+    const newZip = new JSZip();
+    for (const path of z.entries) {
+      const content = await z.zipData.files[path].async('arraybuffer');
+      const parts = path.split('/');
+      const newParts = parts.map(p => getNewFilename(p, z));
+      newZip.file(newParts.join('/'), content);
+    }
+    return await newZip.generateAsync({
+      type: 'blob',
+      compression: 'DEFLATE',
+      compressionOptions: { level: 6 }
+    });
+  }
+
+  async function downloadOne(i) {
+    const z = zipFiles[i];
+    const btn = document.getElementById('dlbtn-' + i);
+    btn.disabled = true; btn.textContent = '⏳...';
+    try {
+      const blob = await buildZip(z);
+      saveAs(blob, z.newBase + '.zip');
+      zipFiles[i].done = true;
+      btn.textContent = '✓ Selesai';
+      btn.classList.add('done');
+      btn.disabled = false;
+    } catch(e) {
+      btn.textContent = '⬇ Download';
+      btn.disabled = false;
+      setStatus('Error: ' + e.message, 'error');
+    }
+  }
+
+  async function downloadAll() {
+    if (!zipFiles.length) return;
+    const btn = document.getElementById('btn-dl-all');
+    btn.disabled = true;
+    const pw = document.getElementById('progress-wrap');
+    const pf = document.getElementById('progress-fill');
+    const pl = document.getElementById('progress-label');
+    pw.style.display = 'block';
+
+    let done = 0;
+    for (let i = 0; i < zipFiles.length; i++) {
+      const z = zipFiles[i];
+      pl.textContent = `Memproses ${i+1}/${zipFiles.length}: ${z.newBase}.zip`;
+      const dlbtn = document.getElementById('dlbtn-' + i);
+      if (dlbtn) { dlbtn.disabled = true; dlbtn.textContent = '⏳...'; }
+      try {
+        const blob = await buildZip(z);
+        saveAs(blob, z.newBase + '.zip');
+        zipFiles[i].done = true;
+        done++;
+        pf.style.width = (done / zipFiles.length * 100) + '%';
+        if (dlbtn) { dlbtn.textContent = '✓ Selesai'; dlbtn.classList.add('done'); dlbtn.disabled = false; }
+        await new Promise(r => setTimeout(r, 400));
+      } catch(e) {
+        if (dlbtn) { dlbtn.textContent = '⬇ Download'; dlbtn.disabled = false; }
+        setStatus('Error pada ' + z.file.name + ': ' + e.message, 'error');
+      }
+    }
+    pl.textContent = '✓ Semua selesai!';
+    setStatus(`✓ ${done} file ZIP berhasil didownload.`, 'success');
+    btn.disabled = false;
+  }
+
+  function resetApp() {
+    zipFiles = [];
+    document.getElementById('zip-list').innerHTML = '';
+    document.getElementById('file-input').value = '';
+    document.getElementById('file-input-add').value = '';
+    document.getElementById('step-rename').style.display = 'none';
+    document.getElementById('step-upload').style.display = 'block';
+    document.getElementById('progress-wrap').style.display = 'none';
+    document.getElementById('progress-fill').style.width = '0%';
+    setStatus('', '');
+  }
+
+  function setStatus(msg, type) {
+    const el = document.getElementById('status');
+    el.textContent = msg;
+    el.className = 'status ' + (type || '');
+  }
+
+  function formatSize(b) {
+    if (b < 1024) return b + ' B';
+    if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+    return (b / 1048576).toFixed(1) + ' MB';
+  }
+</script>
+</body>
+</html>
